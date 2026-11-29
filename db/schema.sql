@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS accounts(id text PRIMARY KEY,name text NOT NULL,role text NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(token text PRIMARY KEY,account text NOT NULL REFERENCES accounts,expires timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS properties(id text PRIMARY KEY,owner text NOT NULL REFERENCES accounts,broker text NOT NULL REFERENCES accounts,facility text NOT NULL REFERENCES accounts,name text NOT NULL,area text NOT NULL,lat double precision NOT NULL,lon double precision NOT NULL);
+CREATE TABLE IF NOT EXISTS units(id text PRIMARY KEY,property text NOT NULL REFERENCES properties,label text NOT NULL,beds int NOT NULL CHECK(beds>0),rent int NOT NULL CHECK(rent>0));
+CREATE TABLE IF NOT EXISTS listings(id text PRIMARY KEY,unit text UNIQUE NOT NULL REFERENCES units,description text NOT NULL,image text NOT NULL,active boolean NOT NULL DEFAULT true);
+CREATE TABLE IF NOT EXISTS inquiries(id uuid PRIMARY KEY,unit text NOT NULL REFERENCES units,applicant text NOT NULL REFERENCES accounts,message text NOT NULL,visit_on date,status text NOT NULL DEFAULT 'open' CHECK(status IN ('open','scheduled','closed')));
+CREATE TABLE IF NOT EXISTS applications(id uuid PRIMARY KEY,unit text NOT NULL REFERENCES units,applicant text NOT NULL REFERENCES accounts,start_on date NOT NULL,end_on date NOT NULL CHECK(end_on>start_on),state text NOT NULL CHECK(state IN ('pending','approved','rejected','leased')),UNIQUE(unit,applicant,start_on,end_on));
+CREATE TABLE IF NOT EXISTS leases(id uuid PRIMARY KEY,application uuid UNIQUE NOT NULL REFERENCES applications,unit text NOT NULL REFERENCES units,tenant text NOT NULL REFERENCES accounts,start_on date NOT NULL,end_on date NOT NULL CHECK(end_on>start_on),rent int NOT NULL CHECK(rent>0));
+CREATE TABLE IF NOT EXISTS charges(id uuid PRIMARY KEY,lease uuid NOT NULL REFERENCES leases,kind text NOT NULL CHECK(kind IN ('rent','deposit')),due date NOT NULL,amount int NOT NULL CHECK(amount>0),UNIQUE(lease,kind,due));
+CREATE TABLE IF NOT EXISTS payments(charge uuid PRIMARY KEY REFERENCES charges,reference uuid UNIQUE NOT NULL,amount int NOT NULL CHECK(amount>0),recorded_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS maintenance(id uuid PRIMARY KEY,lease uuid NOT NULL REFERENCES leases,title text NOT NULL,detail text NOT NULL,state text NOT NULL CHECK(state IN ('open','assigned','resolved')),assigned text REFERENCES accounts,cost int NOT NULL DEFAULT 0 CHECK(cost>=0));
+CREATE TABLE IF NOT EXISTS documents(id uuid PRIMARY KEY,lease uuid UNIQUE NOT NULL REFERENCES leases,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS audit(id uuid PRIMARY KEY,actor text NOT NULL REFERENCES accounts,resource text NOT NULL,event text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS lease_dates ON leases(unit,start_on,end_on);
+CREATE INDEX IF NOT EXISTS leases_tenant ON leases(tenant);
+CREATE INDEX IF NOT EXISTS application_owner ON applications(applicant);
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS contract_accepted boolean NOT NULL DEFAULT false;
