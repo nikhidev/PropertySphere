@@ -1,0 +1,417 @@
+{
+  "info": {
+    "name": "PropertySphere API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:4428/api/v1"
+    },
+    {
+      "key": "listingId",
+      "value": "olive"
+    },
+    {
+      "key": "inquiryId",
+      "value": ""
+    },
+    {
+      "key": "applicationId",
+      "value": ""
+    },
+    {
+      "key": "leaseId",
+      "value": ""
+    },
+    {
+      "key": "documentId",
+      "value": ""
+    },
+    {
+      "key": "chargeId",
+      "value": ""
+    },
+    {
+      "key": "ticketId",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.variables.set('start', new Date(Date.now()+7*86400000).toISOString().slice(0,10));",
+          "pm.variables.set('end', new Date(Date.now()+97*86400000).toISOString().slice(0,10));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Readiness",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/ready"
+      }
+    },
+    {
+      "name": "Demo configuration",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/config"
+      }
+    },
+    {
+      "name": "Sign in",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"account\": \"prospect\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Current account",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/auth/me"
+      }
+    },
+    {
+      "name": "Rotate session",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/refresh"
+      }
+    },
+    {
+      "name": "Sign out",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/logout"
+      }
+    },
+    {
+      "name": "Public listings",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/listings"
+      }
+    },
+    {
+      "name": "Set listing visibility",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/listings/{{listingId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"active\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "Managed units",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/inventory"
+      }
+    },
+    {
+      "name": "Find inquiries",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/inquiries"
+      }
+    },
+    {
+      "name": "Request inquiry or visit",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inquiries",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"unit\": \"olive-2\",\n  \"message\": \"Synthetic viewing request\",\n  \"visit\": \"{{start}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code < 300) pm.collectionVariables.set('inquiryId', pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Schedule visit",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inquiries/{{inquiryId}}/visit",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"day\": \"{{start}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Find applications",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/applications"
+      }
+    },
+    {
+      "name": "Apply for unit",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/applications",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"unit\": \"olive-2\",\n  \"start\": \"{{start}}\",\n  \"end\": \"{{end}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code < 300) pm.collectionVariables.set('applicationId', pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Decide or activate application",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/applications/{{applicationId}}/actions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"approve\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Activate approved lease",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/applications/{{applicationId}}/actions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"activate\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code < 300) pm.collectionVariables.set('leaseId', pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find leases",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/leases"
+      }
+    },
+    {
+      "name": "Renew lease",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/leases/{{leaseId}}/renew",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"end\": \"{{end}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Download sample lease",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/documents/{{documentId}}"
+      }
+    },
+    {
+      "name": "Find rent and deposits",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/charges"
+      }
+    },
+    {
+      "name": "Record simulated payment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/charges/{{chargeId}}/pay",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reference\": \"{{$guid}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Find repair requests",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/maintenance"
+      }
+    },
+    {
+      "name": "Create repair request",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/maintenance",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"lease\": \"{{leaseId}}\",\n  \"title\": \"Leaking tap\",\n  \"detail\": \"Synthetic maintenance request\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code < 300) pm.collectionVariables.set('ticketId', pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Assign or resolve request",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/maintenance/{{ticketId}}/actions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"assign\",\n  \"cost\": 0\n}"
+        }
+      }
+    },
+    {
+      "name": "Resolve request",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/maintenance/{{ticketId}}/actions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"resolve\",\n  \"cost\": 55000\n}"
+        }
+      }
+    },
+    {
+      "name": "Portfolio indicators",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/analytics"
+      }
+    },
+    {
+      "request": {
+        "body": {
+          "raw": "{\"action\":\"accept\"}",
+          "mode": "raw"
+        },
+        "url": "{{baseUrl}}/applications/{{applicationId}}/actions",
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      },
+      "name": "Accept sample terms"
+    }
+  ]
+}

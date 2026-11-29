@@ -1,0 +1,86 @@
+import {after,before,test} from 'node:test';
+import {randomUUID} from 'node:crypto';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+import {connect} from '../server/database.mjs';
+import {apiFor} from '../server/api.mjs';
+
+let db,api,prospect,other,broker,owner,tenant,facility;
+const date=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,10);
+const term={unit:'olive-2',start:date(5),end:date(95)};
+const existingLease='87c2c8ed-10e1-45f3-8970-a46a22ec048f';
+const action=(user,id,action)=>user.post('/applications/'+id+'/actions').send({action});
+before(async()=>{
+  db=await connect({url:process.env.TEST_DATABASE_URL});
+  api=apiFor(db,{demo:true});
+  [prospect,other,broker,owner,tenant,facility]=['prospect','alternate','broker','owner','tenant','facility'].map(()=>request.agent(api));
+  for(const [agent,account] of [[prospect,'prospect'],[other,'alternate'],[broker,'broker'],[owner,'owner'],[tenant,'tenant'],[facility,'facility']])await agent.post('/auth/login').send({account}).expect(200);
+});
+after(async()=>{await db?.close();});
+test('public search, geographic filtering and authenticated boundaries',async()=>{
+  await request(api).get('/listings').query({q:'indiranagar',beds:2,lat:12.9719,lon:77.6412,radius:1}).expect(200).expect(r=>assert.equal(r.body.data.items[0].distance,0));
+  await request(api).get('/leases').expect(401);
+  await prospect.get('/inventory').expect(403);
+  await owner.get('/inventory').expect(200).expect(r=>assert.equal(r.body.data.length,5));
+});
+test('inquiries remain applicant-scoped and broker schedules a visit',async()=>{
+  const {body}=await prospect.post('/inquiries').send({unit:term.unit,message:'Interested in a synthetic showing.',visit:date(2)}).expect(201);
+  await other.get('/inquiries').expect(200).expect(r=>assert.equal(r.body.data.length,0));
+  await broker.post('/inquiries/'+body.data.id+'/visit').send({day:date(3)}).expect(200);
+  await prospect.get('/inquiries').expect(200).expect(r=>assert.equal(r.body.data[0].status,'scheduled'));
+});
+test('approval does not confirm tenancy and two concurrent activations cannot overlap',async()=>{
+  const first=(await prospect.post('/applications').send(term).expect(201)).body.data.id;
+  await prospect.post('/applications').send(term).expect(409);
+  const second=(await other.post('/applications').send(term).expect(201)).body.data.id;
+  await action(owner,first,'activate').expect(409);
+  await action(broker,first,'approve').expect(200);
+  await action(broker,second,'approve').expect(200);
+  await action(owner,first,'activate').expect(409);
+  await action(other,first,'accept').expect(404);
+  await action(prospect,first,'accept').expect(200);
+  await action(other,second,'accept').expect(200);
+  await prospect.get('/leases').expect(200).expect(r=>assert.equal(r.body.data.length,0));
+  await action(broker,first,'activate').expect(403);
+  const results=await Promise.all([action(owner,first,'activate'),action(owner,second,'activate')]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const index=results.findIndex(r=>r.status===200);
+  const result=results[index].body.data;
+  const [winner,loser,winningApplication]=index===0?[prospect,other,first]:[other,prospect,second];
+  await action(owner,winningApplication,'activate').expect(200).expect(r=>assert.equal(r.body.data.id,result.id));
+  const leases=await winner.get('/leases').expect(200);
+  await winner.get('/documents/'+leases.body.data[0].document).expect(200);
+  await loser.get('/documents/'+leases.body.data[0].document).expect(404);
+  const charges=await winner.get('/charges').expect(200);
+  const deposit=charges.body.data.find(row=>row.kind==='deposit');
+  assert.equal(deposit.amount,8400000);
+  assert.ok(charges.body.data.filter(row=>row.kind==='rent').length>=3);
+  const reference=randomUUID();
+  await loser.post('/charges/'+deposit.id+'/pay').send({reference}).expect(404);
+  const paid=await Promise.all([winner.post('/charges/'+deposit.id+'/pay').send({reference}),winner.post('/charges/'+deposit.id+'/pay').send({reference})]);
+  assert.deepEqual(paid.map(r=>r.status),[200,200]);
+  await winner.post('/charges/'+deposit.id+'/pay').send({reference:randomUUID()}).expect(409);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM payments')).rows[0].n,1);
+  await owner.post('/leases/'+result.id+'/renew').send({end:date(125)}).expect(200);
+  await winner.get('/charges').expect(200).expect(r=>assert.equal(r.body.data.filter(row=>row.kind==='deposit').length,1));
+});
+test('active tenant can report repairs and facility staff assigns and resolves',async()=>{
+  const input={lease:existingLease,title:'Leaking tap',detail:'Synthetic leak in the kitchen fixture.'};
+  await prospect.post('/maintenance').send(input).expect(404);
+  const created=await tenant.post('/maintenance').send(input).expect(201);
+  const path='/maintenance/'+created.body.data.id+'/actions';
+  await tenant.post(path).send({action:'assign'}).expect(403);
+  await facility.post(path).send({action:'resolve',cost:55000}).expect(409);
+  await facility.post(path).send({action:'assign'}).expect(200);
+  await facility.post(path).send({action:'resolve',cost:55000}).expect(200);
+  await tenant.get('/maintenance').expect(200).expect(r=>assert.equal(r.body.data[0].state,'resolved'));
+  await owner.get('/analytics').expect(200).expect(r=>assert.equal(r.body.data.find(item=>item.id==='olive').maintenance,55000));
+});
+test('password mode and session revocation',async()=>{
+  const client=request.agent(apiFor(db,{passwords:{tenant:'synthetic-test-password'}}));
+  await client.post('/auth/login').send({account:'tenant'}).expect(401);
+  await client.post('/auth/login').send({account:'tenant',password:'synthetic-test-password'}).expect(200);
+  await client.post('/auth/refresh').expect(200);
+  await client.post('/auth/logout').expect(200);
+  await client.get('/auth/me').expect(401);
+});
