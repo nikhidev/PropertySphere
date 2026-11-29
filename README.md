@@ -24,7 +24,7 @@ Open the account menu and sign out before moving to the next role in this walkth
 5. Switch to **Active tenant** and create a repair request under **Maintenance**. As **Facility manager**, assign and resolve the request.
 6. Property owners can pause listings, review portfolio indicators and renew eligible leases.
 
-The local launcher generates a different password for each account in the ignored `.data/local-accounts.json` file. Use a username from that file and its matching password. The application requires passwords by default. `DEMO_MODE=1` explicitly enables the password-free loopback test mode. Sessions use hashed tokens, rotation and revocation. Access to lease documents, charges and repairs depends on the account's record relationship.
+The local launcher generates a different password for each account in the ignored `.data/local-accounts.json` file. Choose your role on the sign-in form, then use the username and matching password from that file. Signed-in workspaces show sections for the account role. The application requires passwords by default. `DEMO_MODE=1` explicitly enables the password-free loopback test mode. Sessions use hashed tokens, rotation and revocation. Access to lease documents, charges and repairs depends on the account's record relationship.
 
 ## Services and checks
 

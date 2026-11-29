@@ -22,7 +22,7 @@ export function auth(api,db,{demo=false,secure=false,passwords={}}={}){
   }
   api.get('/config',(req,res)=>res.json({data:{demo}}));
   api.post('/auth/login',async(req,res)=>{
-    const {account,password}=z.object({account:accounts,password:z.string().max(128).optional()}).parse(req.body);
+    const {account,password,role}=z.object({account:accounts,password:z.string().max(128).optional(),role:z.enum(['prospect','tenant','owner','broker','facility','admin']).optional()}).parse(req.body);
     if(!demo){
       const slot=Math.floor(Date.now()/60000),prior=attempts.get(account);
       const count=prior?.slot===slot?prior.count+1:1;
@@ -32,6 +32,7 @@ export function auth(api,db,{demo=false,secure=false,passwords={}}={}){
       if(typeof expected!=='string'||expected.length<16||!timingSafeEqual(Buffer.from(digest(expected)),Buffer.from(digest(password||''))))throw new Problem(401,'Invalid account or password.');
     }
     const {rows}=await db.query('SELECT * FROM accounts WHERE id=$1',[account]);
+    if(role&&rows[0].role!==role)throw new Problem(401,'Account does not match the selected role.');
     await issue(req,res,rows[0]);
   });
   api.use(async(req,res,next)=>{

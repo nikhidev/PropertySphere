@@ -85,7 +85,8 @@ test('password mode and session revocation',async()=>{
   const client=request.agent(secured);
   await client.post('/auth/login').send({account:'tenant'}).expect(401);
   await client.post('/auth/login').send({account:'tenant',password:'incorrect'}).expect(401);
-  await client.post('/auth/login').send({account:'tenant',password:'synthetic-test-password'}).expect(200);
+  await client.post('/auth/login').send({account:'tenant',password:'synthetic-test-password',role:'owner'}).expect(401);
+  await client.post('/auth/login').send({account:'tenant',password:'synthetic-test-password',role:'tenant'}).expect(200);
   await client.post('/auth/refresh').expect(200);
   await client.post('/auth/logout').expect(200);
   await client.get('/auth/me').expect(401);

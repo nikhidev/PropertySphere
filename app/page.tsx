@@ -14,7 +14,15 @@ type Inventory={unit:string;name:string;area:string;label:string;rent:number;lis
 type Analytics={id:string;name:string;occupancy:number;arrears:number;maintenance:number;estimated_value:number};
 type Tab='Explore'|'Applications'|'Tenancy'|'Maintenance'|'Management';
 type Mode='account'|'inquiry'|'apply'|'visit'|'renew'|'maintenance'|'resolve';
-const tabs:Tab[]=['Explore','Applications','Tenancy','Maintenance','Management'];
+const roleTabs:Record<string,Tab[]>={
+  prospect:['Explore','Applications','Tenancy','Maintenance'],
+  tenant:['Tenancy','Maintenance'],
+  broker:['Applications','Management','Explore'],
+  owner:['Management','Applications','Tenancy','Maintenance'],
+  facility:['Maintenance'],
+  admin:['Management','Applications','Tenancy','Maintenance','Explore'],
+};
+const signInRoles=[['prospect','Prospective tenant'],['tenant','Tenant'],['owner','Property owner'],['broker','Broker'],['facility','Facility manager'],['admin','Administrator']];
 const accounts=[['prospect','Prospective tenant'],['alternate','Second applicant'],['tenant','Active tenant'],['owner','Property owner'],['broker','Broker'],['facility','Facility manager'],['admin','Administrator']];
 const money=(value:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value/100);
 const iso=(days=0)=>new Date(Date.now()+days*86400000).toISOString().slice(0,10);
@@ -31,13 +39,14 @@ export default function Page(){
 }
 function Workspace(){
   const cache=useQueryClient();
-  const [tab,setTab]=useState<Tab>('Explore');
+  const [tab,setTab]=useState<Tab|null>(null);
   const [filter,setFilter]=useState({q:'',beds:'0',budget:'',near:false});
   const [criteria,setCriteria]=useState(filter);
   const [listing,setListing]=useState<Listing|null>(null);
   const [modal,setModal]=useState<{mode:Mode;id:string;date?:string}|null>(null);
   const [account,setAccount]=useState('');
   const [password,setPassword]=useState('');
+  const [signInRole,setSignInRole]=useState('prospect');
   const [notice,setNotice]=useState('');
   const [failed,setFailed]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -45,6 +54,8 @@ function Workspace(){
   const config=useQuery({queryKey:['config'],queryFn:()=>api<{demo:boolean}>('/config')}).data;
   const user=useQuery({queryKey:['user'],queryFn:()=>api<Account>('/auth/me').catch(()=>null)}).data;
   const role=user?.role||'';
+  const visibleTabs=roleTabs[role]||['Explore'] as Tab[];
+  const currentTab=tab&&visibleTabs.includes(tab)?tab:visibleTabs[0];
   const manager=['owner','broker','admin'].includes(role);
   const owner=['owner','admin'].includes(role);
   const shopper=['prospect','tenant'].includes(role);
@@ -52,13 +63,13 @@ function Workspace(){
   if(criteria.budget)params.set('max',String(Number(criteria.budget)*100));
   if(criteria.near){params.set('lat','12.9716');params.set('lon','77.5946');params.set('radius','12');}
   const properties=useQuery({queryKey:['listings',params.toString()],queryFn:()=>api<{items:Listing[];total:number}>('/listings?'+params)});
-  const inquiries=useQuery({queryKey:['inquiries',user?.id],queryFn:()=>api<Inquiry[]>('/inquiries'),enabled:!!user&&tab==='Applications'});
-  const applications=useQuery({queryKey:['applications',user?.id],queryFn:()=>api<Application[]>('/applications'),enabled:!!user&&tab==='Applications'});
-  const leases=useQuery({queryKey:['leases',user?.id],queryFn:()=>api<Lease[]>('/leases'),enabled:!!user&&['Tenancy','Maintenance'].includes(tab)});
-  const charges=useQuery({queryKey:['charges',user?.id],queryFn:()=>api<Charge[]>('/charges'),enabled:!!user&&tab==='Tenancy'});
-  const tickets=useQuery({queryKey:['maintenance',user?.id],queryFn:()=>api<Maintenance[]>('/maintenance'),enabled:!!user&&tab==='Maintenance'});
-  const inventory=useQuery({queryKey:['inventory',user?.id],queryFn:()=>api<Inventory[]>('/inventory'),enabled:manager&&tab==='Management'});
-  const analytics=useQuery({queryKey:['analytics',user?.id],queryFn:()=>api<Analytics[]>('/analytics'),enabled:owner&&tab==='Management'});
+  const inquiries=useQuery({queryKey:['inquiries',user?.id],queryFn:()=>api<Inquiry[]>('/inquiries'),enabled:!!user&&currentTab==='Applications'});
+  const applications=useQuery({queryKey:['applications',user?.id],queryFn:()=>api<Application[]>('/applications'),enabled:!!user&&currentTab==='Applications'});
+  const leases=useQuery({queryKey:['leases',user?.id],queryFn:()=>api<Lease[]>('/leases'),enabled:!!user&&['Tenancy','Maintenance'].includes(currentTab)});
+  const charges=useQuery({queryKey:['charges',user?.id],queryFn:()=>api<Charge[]>('/charges'),enabled:!!user&&currentTab==='Tenancy'});
+  const tickets=useQuery({queryKey:['maintenance',user?.id],queryFn:()=>api<Maintenance[]>('/maintenance'),enabled:!!user&&currentTab==='Maintenance'});
+  const inventory=useQuery({queryKey:['inventory',user?.id],queryFn:()=>api<Inventory[]>('/inventory'),enabled:manager&&currentTab==='Management'});
+  const analytics=useQuery({queryKey:['analytics',user?.id],queryFn:()=>api<Analytics[]>('/analytics'),enabled:owner&&currentTab==='Management'});
   const active=leases.data?.filter(item=>item.tenant===user?.id&&item.start_on<=iso()&&item.end_on>iso())||[];
   function navigate(value:Tab){
     setTab(value);setListing(null);setNotice('');
@@ -92,11 +103,11 @@ function Workspace(){
   return <>
     <header className="top"><div className="shell navline">
       <button className="brand" onClick={()=>navigate('Explore')}><span>⌂</span> PropertySphere</button>
-      <nav aria-label="Workspace">{tabs.map(item=><button key={item} aria-current={tab===item?'page':undefined} onClick={()=>navigate(item)}>{item}</button>)}</nav>
+      <nav aria-label="Workspace" className={!user?'public-nav':undefined}>{visibleTabs.map(item=><button key={item} aria-current={currentTab===item?'page':undefined} onClick={()=>navigate(item)}>{item}</button>)}</nav>
       <button className="secondary account" onClick={()=>open('account')}>{user?user.name:'Sign in'}{accountLabel&&<small>{accountLabel}</small>}</button>
     </div></header>
     <main>
-    {tab==='Explore'&&<>
+    {currentTab==='Explore'&&<>
       <section className="hero"><div className="shell hero-copy"><p>RENTALS IN BENGALURU</p><h1>Find a place<br/>to call home.</h1><p>Explore available homes, book a visit, and manage your tenancy in one place.</p></div></section>
       <div className="shell">
         <form className="search" onSubmit={event=>{event.preventDefault();setCriteria({...filter});setNotice('');}}>
@@ -116,13 +127,13 @@ function Workspace(){
         </section>
       </div>
     </>}
-    {tab!=='Explore'&&<section className="shell workspace">
-      <div className="heading"><div><h1>{tab}</h1><p>{{Applications:'Review rental applications, inquiries and visits.',Tenancy:'See lease dates, deposit charges and rent status.',Maintenance:'Track repair requests from assignment to resolution.',Management:'Manage listings and review portfolio indicators.'}[tab]}</p></div>
-      {tab==='Maintenance'&&active.length>0&&<button className="primary" onClick={()=>open('maintenance')}>New request</button>}</div>
+    {currentTab!=='Explore'&&<section className="shell workspace">
+      <div className="heading"><div><h1>{currentTab}</h1><p>{{Applications:'Review rental applications, inquiries and visits.',Tenancy:'See lease dates, deposit charges and rent status.',Maintenance:'Track repair requests from assignment to resolution.',Management:'Manage listings and review portfolio indicators.'}[currentTab]}</p></div>
+      {currentTab==='Maintenance'&&active.length>0&&<button className="primary" onClick={()=>open('maintenance')}>New request</button>}</div>
       {notice&&!modal&&<p className={'notice '+(failed?'error':'')} role={failed?'alert':'status'}>{notice}</p>}
       {!user&&<button className="primary" onClick={()=>open('account')}>Sign in to continue</button>}
       {searchErrors.map(q=><p key={q.error?.message} className="notice error" role="alert">{q.error?.message}</p>)}
-      {user&&tab==='Applications'&&<>
+      {user&&currentTab==='Applications'&&<>
         <section className="panel"><h2>Rental applications</h2>{applications.isPending&&<p>Loading applications…</p>}
           {applications.data?.length===0&&<p>No applications yet.</p>}
           {applications.data?.map(item=><article className="record" key={item.id}><div><h3>{item.name} · {item.label}</h3><p>{item.start_on} to {item.end_on}{manager?' · '+item.applicant:''}</p>{item.state==='approved'&&!item.contract_accepted&&<p>Sample terms: {money(item.rent)} monthly, {money(item.rent*2)} deposit. Demo agreement only.</p>}</div>
@@ -138,16 +149,16 @@ function Workspace(){
           <div><h3>{item.name} · {item.label}</h3><p>{item.message}</p>{item.visit_on&&<p>{item.status==='scheduled'?'Scheduled visit':'Requested visit'} {item.visit_on}</p>}</div>
           <div className="chips"><span className="badge">{item.status}</span>{manager&&<button className="secondary" onClick={()=>open('visit',item.id,item.visit_on||iso(1))}>Schedule visit</button>}</div></article>)}</section>
       </>}
-      {user&&tab==='Tenancy'&&<>
+      {user&&currentTab==='Tenancy'&&<>
         <section className="panel"><h2>Leases</h2>{leases.isPending&&<p>Loading leases…</p>}
           {leases.data?.length===0&&<p>No confirmed leases.</p>}{leases.data?.map(item=><article className="record" key={item.id}><div><h3>{item.name} · {item.label}</h3><p>{item.start_on} to {item.end_on} · {money(item.rent)} / month</p></div>
           <div className="chips">{item.document&&<a className="secondary" href={'/api/v1/documents/'+item.document}>Download sample lease</a>}{owner&&item.end_on>=iso()&&<button className="secondary" onClick={()=>open('renew',item.id,item.end_on)}>Renew lease</button>}</div></article>)}</section>
         <section className="panel"><h2>Rent and deposit</h2>{charges.data?.length===0&&<p>No charges yet.</p>}{charges.data?.map(item=><article className="record" key={item.id}><div><h3>{item.name} · {item.kind==='deposit'?'Deposit':'Rent'}</h3><p>Due {item.due}</p></div><div className="chips"><strong>{money(item.amount)}</strong><span className={'badge '+item.state}>{item.state}</span>{shopper&&item.state!=='paid'&&<button className="secondary" disabled={busy} onClick={()=>pay(item)}>Simulate payment</button>}</div></article>)}</section>
       </>}
-      {user&&tab==='Maintenance'&&<section className="panel"><h2>Repair requests</h2>{tickets.isPending&&<p>Loading requests…</p>}
+      {user&&currentTab==='Maintenance'&&<section className="panel"><h2>Repair requests</h2>{tickets.isPending&&<p>Loading requests…</p>}
         {tickets.data?.length===0&&<p>No repair requests yet.</p>}{tickets.data?.map(item=><article className="record" key={item.id}><div><h3>{item.title}</h3><p>{item.name} · {item.label}</p><p>{item.detail}</p>{item.state==='resolved'&&<p>Recorded cost {money(item.cost)}</p>}</div><div className="chips"><span className={'badge '+item.state}>{item.state}</span>{['facility','admin'].includes(role)&&item.state==='open'&&<button className="primary" disabled={busy} onClick={()=>post('/maintenance/'+item.id+'/actions',{action:'assign'},'Request assigned.')}>Assign to me</button>}
         {['facility','admin'].includes(role)&&item.state==='assigned'&&<button className="secondary" onClick={()=>open('resolve',item.id)}>Resolve request</button>}</div></article>)}</section>}
-      {user&&tab==='Management'&&<>
+      {user&&currentTab==='Management'&&<>
         {!manager&&<p className="panel">Listing management is available to authorized owners and brokers.</p>}
         {manager&&<section className="panel"><h2>Units and listings</h2>{inventory.data?.map(item=><article className="record" key={item.unit}><div><h3>{item.name} · {item.label}</h3><p>{item.area} · {money(item.rent)} / month</p></div><div className="chips"><span className="badge">{item.listing?(item.active?'Published':'Paused'):'No listing'}</span>{item.listing&&<button className="secondary" disabled={busy} onClick={()=>void run(async()=>{await api('/listings/'+item.listing,'PATCH',{active:!item.active});return item.active?'Listing paused.':'Listing published.';})}>{item.active?'Pause listing':'Publish listing'}</button>}</div></article>)}</section>}
         {owner&&<section className="panel"><h2>Portfolio indicators</h2><p>Indicative valuation uses a 6% gross yield assumption.</p>{analytics.data?.map(item=><article className="record" key={item.id}><h3>{item.name}</h3><div className="chips"><span>{item.occupancy}% occupied</span><span>{money(item.arrears)} arrears</span><span>{money(item.maintenance)} maintenance</span><span>{money(item.estimated_value)} estimated value</span></div></article>)}</section>}
@@ -166,8 +177,8 @@ function Workspace(){
         let message='';
         if(mode==='account'){
           if(user&&!config?.demo)throw new Error('Sign out before using a different account.');
-          const next=await api<Account>('/auth/login','POST',{account:config?.demo?(account||'prospect'):account.trim().toLowerCase(),password});
-          cache.setQueryData(['user'],next);setPassword('');setAccount('');message='Signed in as '+next.name+'.';
+          const next=await api<Account>('/auth/login','POST',{account:config?.demo?(account||'prospect'):account.trim().toLowerCase(),password,role:config?.demo?undefined:signInRole});
+          cache.setQueryData(['user'],next);if(!config?.demo){setTab(roleTabs[next.role][0]);setListing(null);}setPassword('');setAccount('');message='Signed in as '+next.name+'.';
         }
         if(mode==='apply'){
           const checked=termCheck.safeParse({start:value('start'),end:value('end')});
@@ -189,6 +200,7 @@ function Workspace(){
         {modal.mode==='account'&&<>
           {config?.demo?<label>Account<select value={account||'prospect'} onChange={e=>setAccount(e.target.value)}>{accounts.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>:
             user?<p>Signed in as <strong>{user.name}</strong> · {accountLabel}</p>:<>
+              <label>Sign in as<select value={signInRole} onChange={e=>setSignInRole(e.target.value)}>{signInRoles.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
               <label>Username<input name="username" autoComplete="username" autoCapitalize="none" required value={account} onChange={e=>setAccount(e.target.value)}/></label>
               <label>Password<input name="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
             </>}
