@@ -16,7 +16,7 @@ export function auth(api,db,{demo=false,secure=false,passwords={}}={}){
         const result=await tx.query('DELETE FROM sessions WHERE token=$1 RETURNING token',[digest(previous)]);
         if(rotate&&!result.rows.length)throw new Problem(401,'Session already rotated.');
       }
-      await tx.query("INSERT INTO sessions VALUES ($1,$2,now()+interval '8 hours')",[digest(token),user.id]);
+      await tx.query("INSERT INTO sessions (token,account,expires,password_verified) VALUES ($1,$2,now()+interval '8 hours',$3)",[digest(token),user.id,!demo]);
     });
     res.cookie('property_session',token,cookie).json({data:user});
   }
@@ -37,7 +37,7 @@ export function auth(api,db,{demo=false,secure=false,passwords={}}={}){
   api.use(async(req,res,next)=>{
     const token=tokenFrom(req);
     if(!token)throw new Problem(401,'Sign in to continue.');
-    const {rows}=await db.query('SELECT a.* FROM accounts a JOIN sessions s ON s.account=a.id WHERE s.token=$1 AND s.expires>now()',[digest(token)]);
+    const {rows}=await db.query('SELECT a.* FROM accounts a JOIN sessions s ON s.account=a.id WHERE s.token=$1 AND s.expires>now() AND ($2::boolean OR s.password_verified)',[digest(token),demo]);
     if(!rows.length)throw new Problem(401,'Sign in again.');
     req.user=rows[0];next();
   });

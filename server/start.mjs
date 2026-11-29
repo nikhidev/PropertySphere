@@ -3,7 +3,7 @@ import next from 'next';
 import {connect} from './database.mjs';
 import {apiFor} from './api.mjs';
 
-const port=Number(process.env.PORT||4428),host=process.env.HOST||'127.0.0.1',demo=process.env.DEMO_MODE!=='0';
+const port=Number(process.env.PORT||4428),host=process.env.HOST||'127.0.0.1',demo=process.env.DEMO_MODE==='1';
 if(demo&&!['127.0.0.1','localhost','::1'].includes(host))throw new Error('Demo sign-in requires loopback.');
 const db=await connect({url:process.env.DATABASE_URL,path:process.env.PROPERTYSPHERE_EPHEMERAL==='1'?undefined:'.data/propertysphere'});
 const app=express();

@@ -10,19 +10,21 @@ Use Node.js 20.9+ and npm. In the project folder:
 
 ```powershell
 npm.cmd ci
-npm.cmd run dev
+pwsh -File ops/start-local.ps1
 ```
 
 Open [PropertySphere](http://127.0.0.1:4428/). The loopback demo uses embedded PostgreSQL and stores data in `.data/propertysphere`. It seeds four listings in Bengaluru and one existing lease. Set `PROPERTYSPHERE_EPHEMERAL=1` for a disposable instance. The schema is loaded on startup from [db/schema.sql](db/schema.sql).
 
-1. Sign in as **Prospective tenant**. Find **Olive Court**, open the listing and request a visit or submit an application.
+Open the account menu and sign out before moving to the next role in this walkthrough.
+
+1. Sign in as **Prospective tenant** (username: `prospect`). Find **Olive Court**, open the listing and request a visit or submit an application.
 2. Switch to **Broker**, open **Applications**, and schedule the visit or approve the application.
 3. As **Prospective tenant**, accept the sample terms. Switch to **Property owner** and activate the lease. Approval alone does not create rent, a deposit or a lease document.
 4. Switch back to **Prospective tenant**, open **Tenancy**, download the sample agreement, and simulate the deposit payment.
 5. Switch to **Active tenant** and create a repair request under **Maintenance**. As **Facility manager**, assign and resolve the request.
 6. Property owners can pause listings, review portfolio indicators and renew eligible leases.
 
-Demo accounts use session cookies without passwords. Set `DEMO_MODE=0` and configure unique `ACCOUNT_PASSWORDS` to require passwords. Sessions use hashed tokens, rotation and revocation. Access to lease documents, charges and repairs depends on the account's record relationship.
+The local launcher generates a different password for each account in the ignored `.data/local-accounts.json` file. Use a username from that file and its matching password. The application requires passwords by default. `DEMO_MODE=1` explicitly enables the password-free loopback test mode. Sessions use hashed tokens, rotation and revocation. Access to lease documents, charges and repairs depends on the account's record relationship.
 
 ## Services and checks
 

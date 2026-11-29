@@ -15,3 +15,4 @@ CREATE INDEX IF NOT EXISTS lease_dates ON leases(unit,start_on,end_on);
 CREATE INDEX IF NOT EXISTS leases_tenant ON leases(tenant);
 CREATE INDEX IF NOT EXISTS application_owner ON applications(applicant);
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS contract_accepted boolean NOT NULL DEFAULT false;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS password_verified boolean NOT NULL DEFAULT false;

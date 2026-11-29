@@ -36,7 +36,7 @@ function Workspace(){
   const [criteria,setCriteria]=useState(filter);
   const [listing,setListing]=useState<Listing|null>(null);
   const [modal,setModal]=useState<{mode:Mode;id:string;date?:string}|null>(null);
-  const [account,setAccount]=useState('prospect');
+  const [account,setAccount]=useState('');
   const [password,setPassword]=useState('');
   const [notice,setNotice]=useState('');
   const [failed,setFailed]=useState(false);
@@ -165,8 +165,9 @@ function Workspace(){
         const {id,date:previous,mode}=modal;
         let message='';
         if(mode==='account'){
-          const next=await api<Account>('/auth/login','POST',{account,password});
-          cache.setQueryData(['user'],next);setPassword('');message='Signed in as '+next.name+'.';
+          if(user&&!config?.demo)throw new Error('Sign out before using a different account.');
+          const next=await api<Account>('/auth/login','POST',{account:config?.demo?(account||'prospect'):account.trim().toLowerCase(),password});
+          cache.setQueryData(['user'],next);setPassword('');setAccount('');message='Signed in as '+next.name+'.';
         }
         if(mode==='apply'){
           const checked=termCheck.safeParse({start:value('start'),end:value('end')});
@@ -185,16 +186,21 @@ function Workspace(){
         if(mode==='resolve'){await api('/maintenance/'+id+'/actions','POST',{action:'resolve',cost:Math.round(Number(value('cost'))*100)});message='Request resolved.';}
         setModal(null);return message;
       })}>
-        {modal.mode==='account'&&<><label>Account<select value={account} onChange={e=>setAccount(e.target.value)}>{accounts.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-          {config?.demo?<p>Select a fictional account for this local preview.</p>:<label>Password<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>}</>}
+        {modal.mode==='account'&&<>
+          {config?.demo?<label>Account<select value={account||'prospect'} onChange={e=>setAccount(e.target.value)}>{accounts.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>:
+            user?<p>Signed in as <strong>{user.name}</strong> · {accountLabel}</p>:<>
+              <label>Username<input name="username" autoComplete="username" autoCapitalize="none" required value={account} onChange={e=>setAccount(e.target.value)}/></label>
+              <label>Password<input name="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+            </>}
+        </>}
         {modal.mode==='apply'&&<><label>Move-in date<input name="start" type="date" min={iso()} defaultValue={iso(7)} required/></label><label>Lease end date<input name="end" type="date" defaultValue={iso(97)} required/></label></>}
         {modal.mode==='inquiry'&&<><label>Preferred visit date<input name="date" type="date" min={iso()} defaultValue={iso(2)}/></label><label>Message<textarea name="message" required minLength={5} maxLength={500}/></label></>}
         {modal.mode==='visit'&&<label>Visit date<input name="date" type="date" min={iso()} required defaultValue={modal.date}/></label>}
         {modal.mode==='renew'&&<label>New lease end date<input name="date" type="date" min={modal.date} required/></label>}
         {modal.mode==='maintenance'&&<><label>Lease<select name="lease" required>{active.map(item=><option key={item.id} value={item.id}>{item.name} · {item.label}</option>)}</select></label><label>Title<input name="title" required minLength={4} maxLength={100}/></label><label>Description<textarea name="detail" required minLength={5} maxLength={500}/></label></>}
         {modal.mode==='resolve'&&<label>Repair cost (₹)<input type="number" name="cost" min="0" max="500000" step=".01" defaultValue="0" required/></label>}
-        <div className="chips"><button className="primary" disabled={busy}>{modal.mode==='account'?(user?'Switch account':'Sign in'):modal.mode==='apply'?'Submit application':modal.mode==='inquiry'?'Send visit request':'Save'}</button>
-          {modal.mode==='account'&&user&&<button className="secondary" type="button" disabled={busy} onClick={()=>void run(async()=>{await api('/auth/logout','POST');cache.setQueryData(['user'],null);setTab('Explore');setModal(null);return 'Signed out.';})}>Sign out</button>}</div>
+        <div className="chips">{(modal.mode!=='account'||!user||config?.demo)&&<button className="primary" disabled={busy}>{modal.mode==='account'?(user?'Switch account':'Sign in'):modal.mode==='apply'?'Submit application':modal.mode==='inquiry'?'Send visit request':'Save'}</button>}
+          {modal.mode==='account'&&user&&<button className="secondary" type="button" disabled={busy} onClick={()=>void run(async()=>{await api('/auth/logout','POST');cache.setQueryData(['user'],null);setAccount('');setPassword('');setTab('Explore');setModal(null);return 'Signed out.';})}>Sign out</button>}</div>
       </form>
     </Dialog>}
   </>;

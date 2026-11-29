@@ -77,8 +77,14 @@ test('active tenant can report repairs and facility staff assigns and resolves',
   await owner.get('/analytics').expect(200).expect(r=>assert.equal(r.body.data.find(item=>item.id==='olive').maintenance,55000));
 });
 test('password mode and session revocation',async()=>{
-  const client=request.agent(apiFor(db,{passwords:{tenant:'synthetic-test-password'}}));
+  const secured=apiFor(db,{passwords:{tenant:'synthetic-test-password'}});
+  const demoLogin=await request(api).post('/auth/login').send({account:'tenant'}).expect(200);
+  const oldCookie=demoLogin.headers['set-cookie'][0].split(';')[0];
+  await request(secured).get('/auth/me').set('Cookie',oldCookie).expect(401);
+  await request(secured).post('/auth/refresh').set('Cookie',oldCookie).expect(401);
+  const client=request.agent(secured);
   await client.post('/auth/login').send({account:'tenant'}).expect(401);
+  await client.post('/auth/login').send({account:'tenant',password:'incorrect'}).expect(401);
   await client.post('/auth/login').send({account:'tenant',password:'synthetic-test-password'}).expect(200);
   await client.post('/auth/refresh').expect(200);
   await client.post('/auth/logout').expect(200);
