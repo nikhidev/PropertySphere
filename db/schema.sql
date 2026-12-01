@@ -1,4 +1,5 @@
 CREATE TABLE IF NOT EXISTS accounts(id text PRIMARY KEY,name text NOT NULL,role text NOT NULL);
+CREATE TABLE IF NOT EXISTS public_credentials(account text PRIMARY KEY REFERENCES accounts ON DELETE CASCADE, salt text NOT NULL, password_hash text NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token text PRIMARY KEY,account text NOT NULL REFERENCES accounts,expires timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS properties(id text PRIMARY KEY,owner text NOT NULL REFERENCES accounts,broker text NOT NULL REFERENCES accounts,facility text NOT NULL REFERENCES accounts,name text NOT NULL,area text NOT NULL,lat double precision NOT NULL,lon double precision NOT NULL);
 CREATE TABLE IF NOT EXISTS units(id text PRIMARY KEY,property text NOT NULL REFERENCES properties,label text NOT NULL,beds int NOT NULL CHECK(beds>0),rent int NOT NULL CHECK(rent>0));

@@ -1,4 +1,6 @@
 'use client';
+
+import {PublicSignup} from './public-signup';
 import {FormEvent,useState} from 'react';
 import {QueryClient,QueryClientProvider,useQuery,useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -51,7 +53,7 @@ function Workspace(){
   const [failed,setFailed]=useState(false);
   const [busy,setBusy]=useState(false);
   const [references,setReferences]=useState<Record<string,string>>({});
-  const config=useQuery({queryKey:['config'],queryFn:()=>api<{demo:boolean}>('/config')}).data;
+  const config=useQuery({queryKey:['config'],queryFn:()=>api<{demo:boolean;registrationEnabled:boolean}>('/config')}).data;
   const user=useQuery({queryKey:['user'],queryFn:()=>api<Account>('/auth/me').catch(()=>null)}).data;
   const role=user?.role||'';
   const visibleTabs=roleTabs[role]||['Explore'] as Tab[];
@@ -171,6 +173,10 @@ function Workspace(){
     </Dialog>}
     {modal&&<Dialog title={dialogNames[modal.mode]} close={()=>setModal(null)}>
       {notice&&<p className={'notice '+(failed?'error':'')} role={failed?'alert':'status'}>{notice}</p>}
+      {modal.mode==='account'&&!user&&config?.registrationEnabled&&<PublicSignup busy={busy} submit={event=>submit(event,async form=>{
+        const next=await api<Account>('/auth/register','POST',{account:form.get('account'),name:form.get('name'),password:form.get('password')});
+        cache.setQueryData(['user'],next);setTab(roleTabs[next.role][0]);setListing(null);setModal(null);return 'Signed in as '+next.name+'.';
+      })}/>}
       <form onSubmit={event=>submit(event,async form=>{
         const value=(key:string)=>String(form.get(key)||'');
         const {id,date:previous,mode}=modal;

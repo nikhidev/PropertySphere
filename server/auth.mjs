@@ -1,3 +1,4 @@
+import {publicAccounts,username} from './public-accounts.mjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 import {Problem} from './rules.mjs';
@@ -5,9 +6,9 @@ import {Problem} from './rules.mjs';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const tokenFrom=req=>/(?:^|;\s*)property_session=([\w-]{43})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
 const accounts=z.enum(['owner','broker','prospect','alternate','tenant','facility','admin']);
-export function auth(api,db,{demo=false,secure=false,passwords={}}={}){
+export function auth(api,db,{demo=false,secure=false,passwords={},registrationEnabled=false}={}){
   const cookie={httpOnly:true,secure,sameSite:'strict',path:'/',maxAge:28800000};
-  const attempts=new Map();
+  const publicUsers=publicAccounts(db,Problem,'prospect',registrationEnabled);
   async function issue(req,res,user,rotate=false){
     const token=randomBytes(32).toString('base64url');
     const previous=tokenFrom(req);
@@ -20,19 +21,24 @@ export function auth(api,db,{demo=false,secure=false,passwords={}}={}){
     });
     res.cookie('property_session',token,cookie).json({data:user});
   }
-  api.get('/config',(req,res)=>res.json({data:{demo}}));
+  api.get('/config',(req,res)=>res.json({data:{demo,registrationEnabled}}));
+  api.post('/auth/register',async(req,res)=>{
+    await issue(req,res,await publicUsers.create(req.body));
+  });
   api.post('/auth/login',async(req,res)=>{
-    const {account,password,role}=z.object({account:accounts,password:z.string().max(128).optional(),role:z.enum(['prospect','tenant','owner','broker','facility','admin']).optional()}).parse(req.body);
-    if(!demo){
-      const slot=Math.floor(Date.now()/60000),prior=attempts.get(account);
-      const count=prior?.slot===slot?prior.count+1:1;
-      attempts.set(account,{slot,count});
-      if(count>12)throw new Problem(429,'Try again in a minute.');
-      const expected=Object.hasOwn(passwords,account)?passwords[account]:null;
-      if(typeof expected!=='string'||expected.length<16||!timingSafeEqual(Buffer.from(digest(expected)),Buffer.from(digest(password||''))))throw new Problem(401,'Invalid account or password.');
+    const {account,password,role:selectedRole}=z.object({account:username,password:z.string().max(128).optional(),role:z.enum(['prospect','tenant','owner','broker','facility','admin']).optional()}).parse(req.body);
+    const seeded=accounts.safeParse(account).success;
+    if(!demo||!seeded){
+      publicUsers.limit('login:'+account,12);
+      const expected=seeded&&Object.hasOwn(passwords,account)?passwords[account]:null;
+      const verified=seeded
+        ?typeof expected==='string'&&expected.length>=16&&timingSafeEqual(Buffer.from(digest(expected)),Buffer.from(digest(password||'')))
+        :await publicUsers.verify(account,password);
+      if(!verified)throw new Problem(401,'Invalid username or password.');
     }
     const {rows}=await db.query('SELECT * FROM accounts WHERE id=$1',[account]);
-    if(role&&rows[0].role!==role)throw new Problem(401,'Account does not match the selected role.');
+    if(!rows.length)throw new Problem(401,'Invalid username or password.');
+    if(selectedRole&&rows[0].role!==selectedRole)throw new Problem(401,'Account does not match the selected role.');
     await issue(req,res,rows[0]);
   });
   api.use(async(req,res,next)=>{
